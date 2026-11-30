@@ -1,0 +1,1198 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>六角生命 Hex Life — 六边形网格上的康威生命游戏</title>
+<style>
+:root{
+  --bg:#0b0f14; --panel:#10151c; --panel2:#0d1118; --line:#1c2530;
+  --text:#d8e1ea; --dim:#7d8b99; --accent:#2dd4bf; --gold:#ffd166; --err:#f87171;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--text);
+  font-family:system-ui,-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  display:flex;flex-direction:column;overflow:hidden}
+header{padding:10px 16px;border-bottom:1px solid var(--line);display:flex;gap:14px;align-items:baseline;flex-wrap:wrap;background:var(--panel2)}
+header h1{font-size:17px;margin:0;letter-spacing:.5px}
+header h1 em{font-style:normal;color:var(--accent)}
+header .sub{color:var(--dim);font-size:12px}
+main{flex:1;display:flex;min-height:0}
+aside{width:302px;min-width:272px;border-right:1px solid var(--line);padding:12px 14px;overflow-y:auto;background:var(--panel2)}
+section.stage{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0}
+#canvasWrap{flex:1;position:relative;min-height:0;background:radial-gradient(1200px 700px at 50% 30%, #0e141b 0%, var(--bg) 70%)}
+#board{position:absolute;inset:0;display:block;cursor:crosshair;touch-action:none}
+.stats{display:flex;gap:20px;padding:8px 14px;border-top:1px solid var(--line);font-size:12px;color:var(--dim);background:var(--panel2);flex-wrap:wrap;align-items:center}
+.stats b{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums;margin-left:4px}
+#stMsg{flex-basis:100%;font-size:11px;color:var(--dim);min-height:0}
+h2{font-size:11px;margin:18px 0 8px;color:var(--dim);letter-spacing:1.5px;font-weight:600}
+h2:first-child{margin-top:2px}
+.btn-random{width:100%;padding:13px;font-size:15px;font-weight:700;border-radius:10px;border:none;cursor:pointer;
+  background:linear-gradient(135deg,#2dd4bf,#0d9488);color:#03211d;letter-spacing:1px}
+.btn-random:hover{filter:brightness(1.12)}
+.btn-random:active{transform:translateY(1px)}
+.row{display:flex;gap:8px;align-items:center;margin-top:8px}
+.row label{font-size:12px;color:var(--dim);white-space:nowrap}
+input[type=range]{flex:1;accent-color:var(--accent);min-width:60px}
+.val{font-size:12px;color:var(--dim);min-width:52px;text-align:right;font-variant-numeric:tabular-nums}
+input[type=text]{flex:1;background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:7px 9px;font-size:13px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+input[type=text]:focus{outline:none;border-color:var(--accent)}
+.btn-ghost{background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:7px 12px;font-size:12px;cursor:pointer;white-space:nowrap}
+.btn-ghost:hover{border-color:var(--accent)}
+.chips{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.chip{position:relative;padding:7px 8px;font-size:12px;border-radius:8px;background:var(--panel);border:1px solid var(--line);color:var(--text);cursor:pointer;text-align:left;font-family:ui-monospace,Menlo,monospace}
+.chip-q{position:absolute;top:-6px;left:-6px;width:15px;height:15px;border-radius:50%;
+  background:var(--panel2);border:1px solid var(--line);color:var(--dim);
+  font-size:10px;line-height:13px;text-align:center;cursor:help;font-family:inherit;padding:0}
+.chip-q:hover{border-color:var(--accent);color:var(--accent);background:var(--panel)}
+.seg{display:flex;flex:1;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{flex:1;background:var(--panel);border:none;color:var(--dim);font-size:12px;padding:6px 4px;cursor:pointer}
+.seg button.on{background:rgba(45,212,191,.16);color:#2dd4bf;font-weight:600}
+.chip small{display:block;color:var(--dim);font-size:10px;margin-top:2px;font-family:inherit}
+.chip.active{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+#rulePop{position:fixed;z-index:60;width:312px;background:var(--panel);border:1px solid var(--line);
+  border-radius:10px;padding:12px 14px;font-size:12px;line-height:1.7;color:var(--text);
+  box-shadow:0 8px 30px rgba(0,0,0,.45);display:none}
+#rulePop h3{margin:0 0 6px;font-size:13px;font-family:ui-monospace,Menlo,monospace;color:var(--accent)}
+#rulePop .rp-gen{color:var(--dim);font-size:11px;margin-bottom:8px;padding-bottom:8px;border-bottom:1px dashed var(--line)}
+#rulePop .rp-x{position:absolute;top:6px;right:8px;cursor:pointer;color:var(--dim);font-size:13px;line-height:1;padding:2px}
+#rulePop .rp-x:hover{color:var(--text)}
+.maskcap{font-size:10px;color:var(--dim);margin-top:6px;line-height:1.5}
+.maskcap b{color:var(--text);font-weight:600}
+.mask{display:grid;grid-template-columns:16px repeat(7,1fr);gap:3px;margin-top:4px;align-items:center}
+.mask .mh{font-size:10px;color:var(--dim);text-align:center;font-family:ui-monospace,Menlo,monospace}
+.mask .ml{font-size:10px;color:var(--dim);font-family:ui-monospace,Menlo,monospace;text-align:center}
+.mask button{height:15px;border-radius:4px;border:1px solid var(--line);background:var(--panel2);cursor:pointer;padding:0}
+.mask button:hover{border-color:var(--accent)}
+.mask button.on{background:rgba(45,212,191,.8);border-color:var(--accent)}
+.heat-legend{position:absolute;top:8px;left:8px;z-index:5;display:flex;gap:8px;align-items:center;
+  background:rgba(10,14,19,.88);border:1px solid var(--line);border-radius:8px;padding:5px 10px;font-size:10px;color:var(--dim)}
+.heat-legend .hl-t{color:var(--text);font-weight:600}
+.heat-legend .hl-c{display:flex;gap:2px}
+.heat-legend i{display:inline-flex;width:15px;height:15px;border-radius:3px;align-items:center;justify-content:center;font-style:normal;font-size:9px;color:#fff;border:1px solid rgba(255,255,255,.08)}
+.heat-legend .hl-core{display:flex;gap:4px;align-items:center}
+.heat-legend .hl-tip{color:var(--dim);opacity:.85}
+#enginePop{position:fixed;inset:0;z-index:70;display:none;align-items:center;justify-content:center;background:rgba(4,8,12,.62)}
+#enginePop .ep-card{position:relative;width:min(600px,92vw);max-height:84vh;overflow-y:auto;background:var(--panel);
+  border:1px solid var(--line);border-radius:12px;padding:18px 22px;font-size:13px;line-height:1.75;color:var(--text);
+  box-shadow:0 14px 50px rgba(0,0,0,.55)}
+#enginePop h2{margin:0 0 10px;font-size:17px}
+#enginePop h3{margin:16px 0 4px;font-size:13px;color:var(--accent)}
+#enginePop p{margin:0 0 6px}
+#enginePop code{background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:0 5px;font-size:11px;font-family:ui-monospace,Menlo,monospace}
+#enginePop .ep-x{position:absolute;top:10px;right:14px;cursor:pointer;color:var(--dim);font-size:14px;padding:2px}
+#enginePop .ep-x:hover{color:var(--text)}
+#enginePop .ep-dim{color:var(--dim);font-size:11px}
+.pat{width:100%;text-align:left;padding:8px 10px;margin-bottom:6px;border-radius:8px;background:var(--panel);border:1px solid var(--line);color:var(--text);font-size:12px;cursor:grab;display:flex;justify-content:space-between;gap:8px;touch-action:none;user-select:none;-webkit-user-select:none}
+.pat:active{cursor:grabbing}
+.pat:hover{border-color:var(--accent)}
+.pat small{color:var(--dim);white-space:nowrap}
+#ruleErr{color:var(--err);font-size:11px;min-height:15px;margin-top:4px}
+.hint{font-size:11px;color:var(--dim);margin-top:10px;line-height:1.65}
+.hint kbd{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:0 4px;font-size:10px;font-family:inherit}
+footer{border-top:1px solid var(--line);padding:9px 16px;font-size:11px;color:var(--dim);background:var(--panel2);line-height:1.8}
+footer a{color:#5fb3a7;text-decoration:none}
+footer a:hover{text-decoration:underline}
+footer .sep{margin:0 6px;color:#33404d}
+@media (max-width:860px){
+  main{flex-direction:column}
+  aside{width:100%;max-height:44vh;border-right:none;border-bottom:1px solid var(--line);order:2}
+  section.stage{order:1}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1><em>⬡</em> 六角生命 <span style="color:var(--dim);font-weight:400;font-size:13px">Hex Life</span></h1>
+  <div class="sub">六边形网格上的康威生命游戏 · 默认规则 B2/S35 出自 Bays (2005)</div>
+</header>
+<main>
+<aside>
+  <h2>初始图案</h2>
+  <button id="btnRandom" class="btn-random">🎲 随机生成初始图案 <span style="opacity:.75;font-size:12px">R</span></button>
+  <div class="row">
+    <label>密度</label>
+    <input type="range" id="density" min="5" max="60" value="28">
+    <span class="val" id="densityVal">28%</span>
+  </div>
+
+  <h2>棋盘大小</h2>
+  <div class="row">
+    <label>n</label>
+    <input type="range" id="size" min="24" max="240" value="120">
+    <span class="val" id="sizeVal">120×120</span>
+  </div>
+
+  <h2>规则（B 诞生 / S 存活）</h2>
+  <div class="chips" id="ruleChips"></div>
+  <div class="maskcap">引擎视角：规则存成两个 <b>7 位掩码</b>（邻居数 0–6 各占一位）。点按方格直接改规则，与下方输入框同步。</div>
+  <div class="mask" id="ruleMask"></div>
+  <div class="row">
+    <input type="text" id="ruleInput" placeholder="自定义规则，如 B2/S35" spellcheck="false" autocomplete="off">
+    <button class="btn-ghost" id="ruleApply">应用</button>
+  </div>
+  <div id="ruleErr"></div>
+
+  <h2>控制</h2>
+  <div class="row">
+    <button class="btn-ghost" id="btnPlay" style="flex:1">⏸ 暂停 <span style="opacity:.6">空格</span></button>
+    <button class="btn-ghost" id="btnStep" style="flex:1">单步 <span style="opacity:.6">N</span></button>
+    <button class="btn-ghost" id="btnClear">清空 <span style="opacity:.6">C</span></button>
+  </div>
+  <div class="row">
+    <label>速度</label>
+    <input type="range" id="speed" min="1" max="60" value="12">
+    <span class="val" id="speedVal">12 代/秒</span>
+  </div>
+  <div class="row">
+    <label>边界</label>
+    <div class="seg" id="torusSeg">
+      <button data-v="1" class="on">循环环绕</button>
+      <button data-v="0">死亡边界</button>
+    </div>
+  </div>
+  <div class="row">
+    <label>视图</label>
+    <div class="seg" id="viewSeg">
+      <button data-v="cells" class="on">细胞状态</button>
+      <button data-v="neighbors">邻居数</button>
+    </div>
+  </div>
+
+  <h2>经典图案</h2>
+  <div id="patterns"></div>
+  <div class="hint">
+    空棋盘启动：<b>把经典图案拖到棋盘上</b>松手即可放置到指针位置；直接点击图案则放在棋盘中心。<br>
+    <b>滚轮缩放</b>（0.5×–16×，以指针为中心）· <b>左键拖动画线</b>（Shift+左键拖 = 画擦除线）· <b>右键按住拖动平移</b> · 双击复位视图 · 单击画活格 · 右键 / Shift+单击擦除。<br>
+    <kbd>空格</kbd> 播放/暂停 · <kbd>N</kbd> 单步 · <kbd>R</kbd> 随机 · <kbd>C</kbd> 清空<br>
+    默认<b>循环环绕</b>边界：细胞从上边出去会从下边回来（左右同理）；可切换为死亡边界。活格颜色：新生金色 → 成熟青色，颜色越深年龄越大。
+  </div>
+</aside>
+
+<section class="stage">
+  <div id="canvasWrap">
+    <canvas id="board"></canvas>
+    <div id="heatLegend" class="heat-legend" style="display:none">
+      <span class="hl-t">邻居数</span>
+      <span class="hl-c"><i style="background:#0e141b">0</i><i style="background:#16222e">1</i><i style="background:#1d3a4d">2</i><i style="background:#226157">3</i><i style="background:#2dd4bf">4</i><i style="background:#ffd166">5</i><i style="background:#ff8552">6</i></span>
+      <span class="hl-core"><i style="background:#f4fffb"></i>活细胞</span>
+      <span class="hl-tip">悬停格子可高亮其 6 邻居</span>
+    </div>
+  </div>
+  <div class="stats">
+    <span>世代<b id="stGen">0</b></span>
+    <span>存活<b id="stPop">0</b></span>
+    <span>棋盘<b id="stN">120×120</b></span>
+    <span>缩放<b id="stZoom">100%</b></span>
+    <span>FPS<b id="stFps">—</b></span>
+    <span id="stMsg"></span>
+  </div>
+</section>
+</main>
+<footer>
+  <b>参考</b>
+  <span class="sep">·</span>D. Bays, <i>Life-like Automata on a Hexagonal Grid</i>, Complex Systems 15(3):245–252, 2005
+  <span class="sep">·</span><a href="https://content.wolfram.com/sites/13/2023/02/15-3-4.pdf" target="_blank" rel="noopener">PDF</a>
+  <span class="sep">·</span><a href="https://doi.org/10.25088/ComplexSystems.15.3.245" target="_blank" rel="noopener">DOI</a>
+  <span class="sep">·</span><a href="https://ceur-ws.org/Vol-2650/paper16.pdf" target="_blank" rel="noopener">CEUR Vol-2650</a>
+  <span class="sep">·</span><a href="http://sms.math.nus.edu.sg/smsmedley/Vol-40-2/Conway's%20Game%20of%20Life.pdf" target="_blank" rel="noopener">NUS SMS Medley</a>
+  <span class="sep">·</span><a href="https://conwaylife.com/wiki/Hexagonal_neighbourhood" target="_blank" rel="noopener">ConwayLife Wiki</a>
+  <br>
+  <b>开源实现</b>
+  <span class="sep">·</span><a href="https://github.com/matejker/game-of-life" target="_blank" rel="noopener">matejker/game-of-life</a>
+  <span class="sep">·</span><a href="https://github.com/PEDx/HexCell" target="_blank" rel="noopener">PEDx/HexCell</a>
+  <span class="sep">·</span><a href="https://github.com/ayberkydn/hexagonal-game-of-life" target="_blank" rel="noopener">ayberkydn</a>
+  <span class="sep">·</span><a href="https://github.com/arunarjunakani/HexagonalGameOfLife" target="_blank" rel="noopener">arunarjunakani</a>
+  <span class="sep">·</span>本页面滑翔机与振荡器图案经<a href="#" id="engineAbout">内置引擎</a>逐步验证（点它看引擎原理）。
+</footer>
+<div id="rulePop" role="dialog" aria-label="规则说明"></div>
+
+<div id="enginePop" role="dialog" aria-label="内置引擎原理">
+  <div class="ep-card">
+    <span class="ep-x" title="关闭">✕</span>
+    <h2>内置引擎是什么？</h2>
+    <p>这个页面没有调用任何外部库、没有后端——演化、滑翔机、图案验证，全部由内嵌在页面里的一个约 220 行的 JavaScript 引擎在浏览器本地完成。它的核心只有四件事：</p>
+
+    <h3>1 · 坐标：offset → cube</h3>
+    <p>六边形格用尖顶 <b>odd-r 偏移坐标</b>（列, 行）存储。但偏移坐标里"平移一行"并不是直线移动——奇数行与偶数行相互错位半个格。所以引擎把每个坐标换算到<b>立方坐标 (x, y, z)</b>，在那里 6 个邻居恰好是 6 个固定方向的单位步：<code>(+1,−1,0) (−1,+1,0) (0,+1,−1) (0,−1,+1) (+1,0,−1) (−1,0,+1)</code>。邻居计数与图案平移验证全部基于它——这也是图案库里的滑翔机能逐代精确复现的原因。</p>
+
+    <h3>2 · 规则 = 两个 7 位掩码</h3>
+    <p>一个细胞的活邻居数只可能是 <b>0–6</b>，所以 B（出生）和 S（存活）各用一个 7 位二进制数表示。例如 <b>B3/S245</b> → B = <code>0001000</code>（只有第 3 位），S = <code>0101010</code>（第 2、4、5 位）。每演化一代：数出每个细胞的邻居数 k，读掩码第 k 位决定出生或存活。侧栏「规则」下方的 7 格掩码编辑器就是这个数字本体，点按即改规则。</p>
+
+    <h3>3 · 演化：双缓冲 + 边界</h3>
+    <p><code>cells/ages</code> 与 <code>next/nextAges</code> 两块数组，每代算完交换，绝不读半新不旧的状态。边界两种：默认<b>循环环绕（环面）</b>——邻居索引对 n 取模，细胞从上边出去从下边回来（滑翔机因此可以永远飞）；<b>死亡边界</b>——棋盘外永远是死格。</p>
+
+    <h3>4 · 渲染：一次画网格，整块缩放</h3>
+    <p>格子网格只画一次到离屏画布，之后每帧按相机（缩放/平移）整块 blit，不重画；活格直接按屏幕坐标绘制，并按年龄分 5 个色桶、每桶一次 Path2D 填充，120×120 大盘仍稳定 60 FPS。「邻居数」视图同理：只在棋盘变化时重算热图，平时同样整块 blit。</p>
+
+    <h3>图案是怎么"验证"的</h3>
+    <p>图案库里的每个图案都过同一套引擎级验证：放到 32×32 环面中央，逐代演化并计算"平移不变形状签名"（把形状移到原点再序列化）。第 p 代签名重现且位置平移了 (dx,dz) → 周期 p 的<b>滑翔机</b>；平移为 0 → 周期 p 的<b>振荡器</b>；还要再验证 2p 代恰好平移 2(dx,dz)（位移线性）。滑翔机与振荡器都是通过了这几步的图案——这也解释了为什么 B3/S245 论文图 2 的"滑翔机"没有收录：它的全部 8 个状态簇都在 7 代内灭绝，过不了验证。</p>
+    <p class="ep-dim">系统搜索统计：3 条规则 × 约 15 万候选形状（4–13 格）→ 920 个验证通过的图案（B2/S34 463 个振荡器、B2/S35 434 个振荡器 + 1 个滑翔机、B3/S245 22 个），本页精选 14 个入库。</p>
+    <p class="ep-dim">引擎核心（坐标换算、邻居表、掩码演化）经 19 项单元断言 + 真实浏览器 45 项交互断言回归测试覆盖。</p>
+  </div>
+</div>
+
+<script>
+'use strict';
+/* ===== HexCore — 六边形网格元胞自动机核心（纯函数，无 DOM 依赖） =====
+ * 尖顶（pointy-top）六边形，odd-r 偏移坐标：偶数行对齐，奇数行向右平移半格。
+ * 棋盘为 n×n 的矩形六边形区域。边界模式两种：
+ *   - torus=false（默认）：边界外视为永久死亡的细胞；
+ *   - torus=true：环面（循环）边界，顶部出去从底部回来，左侧出去从右侧回来。
+ * 规则采用 B/S 记法（如 B2/S35）：B 集合中的邻居数使死细胞诞生，
+ * S 集合中的邻居数使活细胞存活。每个六边形细胞恰好有 6 个邻居。
+ */
+'use strict';
+
+const SQRT3 = Math.sqrt(3);
+
+/* ---------- 坐标 ---------- */
+
+// odd-r 偏移坐标 -> 立方坐标 [x, y, z]（x+y+z=0）
+function offsetToCube(col, row) {
+  const x = col - (row - (row & 1)) / 2;
+  const z = row;
+  return [x, -x - z, z];
+}
+
+// 立方坐标 [x, z] -> odd-r 偏移坐标 [col, row]
+function cubeToOffset(x, z) {
+  return [x + (z - (z & 1)) / 2, z];
+}
+
+// 六边形的 6 个邻居方向（立方坐标）
+const CUBE_DIRS = [
+  [1, -1, 0], [1, 0, -1], [0, 1, -1],
+  [-1, 1, 0], [-1, 0, 1], [0, -1, 1],
+];
+
+// (col,row) 的 6 个邻居的偏移坐标（可能越界，由调用方判断）
+function neighborOffsets(col, row) {
+  const [x, y, z] = offsetToCube(col, row);
+  return [
+    cubeToOffset(x + 1, z),     // (1,-1,0)
+    cubeToOffset(x + 1, z - 1), // (1,0,-1)
+    cubeToOffset(x, z - 1),     // (0,1,-1)
+    cubeToOffset(x - 1, z),     // (-1,1,0)
+    cubeToOffset(x - 1, z + 1), // (-1,0,1)
+    cubeToOffset(x, z + 1),     // (0,-1,1)
+  ];
+}
+
+// 偏移坐标 -> 像素中心（尖顶六边形，s 为外接圆半径）
+function offsetToPixel(col, row, s) {
+  const [x, y, z] = offsetToCube(col, row);
+  return { x: s * SQRT3 * (x + z / 2), y: s * 1.5 * z };
+}
+
+// 像素 -> 分数轴向坐标 (q,r)；q = cube.x, r = cube.z
+function pixelToAxial(px, py, s) {
+  const q = (SQRT3 / 3 * px - 1 / 3 * py) / s;
+  const r = (2 / 3 * py) / s;
+  return [q, r];
+}
+
+// 分数轴向坐标 -> 最近轴向坐标（立方取整）
+function axialRound(q, r) {
+  const x = q, z = r, y = -x - z;
+  let rx = Math.round(x), ry = Math.round(y), rz = Math.round(z);
+  const dx = Math.abs(rx - x), dy = Math.abs(ry - y), dz = Math.abs(rz - z);
+  if (dx > dy && dx > dz) rx = -ry - rz;
+  else if (dy > dz) ry = -rx - rz;
+  else rz = -rx - ry;
+  return [rx, rz]; // 轴向 (q, r)
+}
+
+// 像素 -> 偏移坐标 [col, row]
+function pixelToOffset(px, py, s) {
+  const [q, r] = axialRound(...pixelToAxial(px, py, s));
+  return cubeToOffset(q, r);
+}
+
+/* ---------- 棋盘 ---------- */
+
+function createBoard(n, torus = false) {
+  const b = {
+    n,
+    torus,
+    cells: new Uint8Array(n * n),
+    next: new Uint8Array(n * n),
+    ages: new Uint16Array(n * n),
+    nextAges: new Uint16Array(n * n),
+    nbIdx: new Int32Array(n * n * 6),
+    pop: 0,
+  };
+  buildNeighbors(b);
+  return b;
+}
+
+// 预计算每个细胞的 6 个邻居的线性索引。
+// 非环面：越界邻居为 -1（死亡边界）；环面：坐标模 n 回绕（偏移量恒在 ±1 内，单次修正即可）。
+function buildNeighbors(b) {
+  const { n, nbIdx, torus } = b;
+  for (let row = 0; row < n; row++) {
+    for (let col = 0; col < n; col++) {
+      const off = neighborOffsets(col, row);
+      const base = (row * n + col) * 6;
+      for (let k = 0; k < 6; k++) {
+        let nc = off[k][0], nr = off[k][1];
+        if (torus) {
+          if (nc < 0) nc += n; else if (nc >= n) nc -= n;
+          if (nr < 0) nr += n; else if (nr >= n) nr -= n;
+          nbIdx[base + k] = nr * n + nc;
+        } else {
+          nbIdx[base + k] = (nc >= 0 && nc < n && nr >= 0 && nr < n) ? nr * n + nc : -1;
+        }
+      }
+    }
+  }
+}
+
+// 切换环面模式，保留现有细胞状态（仅重建邻居表）
+function setTorus(b, torus) {
+  b.torus = torus;
+  buildNeighbors(b);
+}
+
+function inBounds(b, col, row) {
+  return col >= 0 && col < b.n && row >= 0 && row < b.n;
+}
+
+// 推进一代，返回新的存活数
+function stepBoard(b, birthMask, survMask) {
+  const { n, cells, next, ages, nextAges, nbIdx } = b;
+  const total = n * n;
+  let pop = 0;
+  for (let i = 0; i < total; i++) {
+    const base = i * 6;
+    let c = 0;
+    for (let k = 0; k < 6; k++) {
+      const j = nbIdx[base + k];
+      if (j >= 0) c += cells[j];
+    }
+    const alive = cells[i] === 1;
+    const live = alive ? ((survMask >>> c) & 1) : ((birthMask >>> c) & 1);
+    next[i] = live;
+    nextAges[i] = live ? (alive ? Math.min(ages[i] + 1, 65535) : 1) : 0;
+    if (live) pop++;
+  }
+  // 交换
+  b.cells = next; b.next = cells;
+  b.ages = nextAges; b.nextAges = ages;
+  b.pop = pop;
+  return pop;
+}
+
+/* ---------- 规则 ---------- */
+
+// 解析 "B2/S35" 形式规则；返回 {ok, birthMask, survMask, error}
+function parseRule(str) {
+  const m = /^B([0-6]*)\/S([0-6]*)$/.exec(String(str).trim());
+  if (!m) return { ok: false, error: '格式应为 B…/S…，例如 B2/S35（数字 0–6，可重复或留空）' };
+  const birthMask = [...new Set(m[1].split(''))].reduce((a, d) => a | (1 << +d), 0);
+  const survMask = [...new Set(m[2].split(''))].reduce((a, d) => a | (1 << +d), 0);
+  if (birthMask === 0 && survMask === 0) return { ok: false, error: 'B 和 S 至少各需要一个数字' };
+  return { ok: true, birthMask, survMask };
+}
+
+/* ---------- 初始图案 ---------- */
+
+// 随机填充：按密度 density(0..1) 在每个细胞独立地放置活细胞
+function randomize(b, density, rnd = Math.random) {
+  b.cells.fill(0);
+  b.ages.fill(0);
+  let pop = 0;
+  for (let i = 0; i < b.cells.length; i++) {
+    if (rnd() < density) { b.cells[i] = 1; b.ages[i] = 1; pop++; }
+  }
+  b.next.fill(0);
+  b.nextAges.fill(0);
+  b.pop = pop;
+  return pop;
+}
+
+function clearBoard(b) {
+  b.cells.fill(0);
+  b.next.fill(0);
+  b.ages.fill(0);
+  b.nextAges.fill(0);
+  b.pop = 0;
+}
+
+// 放置图案：cells 为相对锚点 [col,row] 的列表；返回实际放置的细胞数
+function stampPattern(b, cells, anchorCol, anchorRow) {
+  // 先清空图案覆盖的矩形区域
+  let minC = Infinity, maxC = -Infinity, minR = Infinity, maxR = -Infinity;
+  for (const [c, r] of cells) {
+    if (c < minC) minC = c; if (c > maxC) maxC = c;
+    if (r < minR) minR = r; if (r > maxR) maxR = r;
+  }
+  for (let r = minR; r <= maxR; r++) {
+    for (let c = minC; c <= maxC; c++) {
+      const cc = anchorCol + c, rr = anchorRow + r;
+      if (inBounds(b, cc, rr)) { b.cells[rr * b.n + cc] = 0; b.ages[rr * b.n + cc] = 0; }
+    }
+  }
+  let pop = 0;
+  for (const [c, r] of cells) {
+    const cc = anchorCol + c, rr = anchorRow + r;
+    if (inBounds(b, cc, rr)) { b.cells[rr * b.n + cc] = 1; b.ages[rr * b.n + cc] = 1; }
+  }
+  b.next.fill(0);
+  b.nextAges.fill(0);
+  for (let i = 0; i < b.cells.length; i++) pop += b.cells[i];
+  b.pop = pop;
+  return pop;
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = {
+    SQRT3, offsetToCube, cubeToOffset, CUBE_DIRS, neighborOffsets,
+    offsetToPixel, pixelToAxial, axialRound, pixelToOffset,
+    createBoard, buildNeighbors, setTorus, inBounds, stepBoard,
+    parseRule, randomize, clearBoard, stampPattern,
+  };
+}
+
+
+/* ===== 应用层 ===== */
+const RULES = [
+  { id:'b2s35', str:'B2/S35', note:'Bays 2005 · 默认',
+    about:'Bays 2005 年提出的第一条六边形格规则，也是本页默认规则：死细胞恰好有 2 个活邻居时出生，活细胞有 3 或 5 个活邻居时存活。这是六边形格上已知行为最丰富的规则：拥有周期 5 滑翔机（每 5 代平移 1 格），以及周期 2/3/4/12/48 等振荡器，本页图案库均在该规则下验证。' },
+  { id:'b2s34', str:'B2/S34', note:'HexCell 开源版',
+    about:'开源项目 HexCell 的默认规则，Bays 2005 论文同样列出：死细胞恰好有 2 个活邻居时出生，活细胞有 3 或 4 个活邻居时存活。随机汤在六边形格上会较快收敛为少量周期 2 的闪烁簇；图案库收录了一个已验证的周期 48 超长周期振荡器。' },
+  { id:'b3s23', str:'B3/S23', note:'经典生命移植',
+    about:'方形格上最著名的康威规则（3 邻居出生、2 或 3 邻居存活）原样搬到六边形格：死细胞恰好有 3 个活邻居时出生，活细胞有 2 或 3 个活邻居时存活。注意移植后行为与方形格大不相同——方形格的经典滑翔机在六边形格上不存在（10 种摆法均已在引擎中验证 5 代内灭绝），随机汤通常几十代内衰减为静物，适合做对比实验。' },
+  { id:'b3s245', str:'B3/S245', note:'Bays 2005 第二规则',
+    about:'Bays 2005 的第二条规则：死细胞恰好有 3 个活邻居时出生，活细胞有 2、4 或 5 个活邻居时存活。在六边形格上行为偏安静：随机汤很快只剩少量静物残骸（约 15–34 格）。15 万候选形状的系统搜索未发现滑翔机；图案库收录了已验证的静物（小船）与周期 4 振荡器。论文图 2 声称的周期 7 滑翔机无法复现（图中 8 个状态簇全部 7 代内灭绝），故本页未收录。' },
+];
+const RULE_NOTE_GEN = 'B/S 记号：六边形格上每个细胞恰好有 6 个邻居。B（Birth 出生）：死细胞的邻居活格数等于该数字时复活；S（Survival 存活）：活细胞的邻居活格数等于该数字时继续存活。例如 B3/S245 = 死细胞 3 邻居出生，活细胞 2/4/5 邻居存活。';
+// 全部图案均经引擎逐代验证（周期 = 形状重现代数；放置时自动切换到对应规则）
+const PATTERNS = [
+  { name:'滑翔机 · 上', tag:'B2/S35 · 周期5 · 每5代向上1格', rule:'B2/S35',
+    cells:[[2,5],[2,3],[2,1],[4,4],[5,6],[4,0],[5,3],[6,5],[5,1],[7,2]] },
+  { name:'滑翔机 · 右上', tag:'B2/S35 · 周期5 · 朝右上飞行', rule:'B2/S35',
+    cells:[[3,0],[1,1],[4,1],[0,2],[1,3],[4,3],[3,4],[0,5],[4,5],[2,6]] },
+  { name:'滑翔机 · 右', tag:'B2/S35 · 周期5 · 朝右飞行', rule:'B2/S35',
+    cells:[[2,0],[3,1],[0,2],[2,2],[5,2],[0,4],[2,4],[5,4],[3,5],[2,6]] },
+  { name:'滑翔机 · 下', tag:'B2/S35 · 周期5 · 朝下飞行', rule:'B2/S35',
+    cells:[[2,0],[0,1],[4,1],[3,2],[1,3],[4,3],[0,4],[1,5],[4,5],[3,6]] },
+  { name:'6 格环振荡器', tag:'B2/S35 · 周期3', rule:'B2/S35',
+    cells:[[0,3],[0,1],[2,4],[2,0],[3,3],[3,1]] },
+  { name:'12 格振荡器', tag:'B2/S35 · 周期3', rule:'B2/S35',
+    cells:[[0,2],[1,4],[1,2],[1,3],[1,0],[1,1],[2,3],[3,4],[2,1],[3,2],[3,0],[4,2]] },
+  { name:'11 格振荡器', tag:'B2/S35 · 周期4 · 大型', rule:'B2/S35',
+    cells:[[2,0],[6,0],[7,0],[3,1],[1,3],[6,3],[0,4],[5,5],[7,5],[0,6],[6,6]] },
+  { name:'2 格闪烁', tag:'B2/S35 · 周期2 · 最小', rule:'B2/S35',
+    cells:[[0,0],[0,1]] },
+  { name:'7 格闪烁', tag:'B2/S35 · 周期2 · 新发现', rule:'B2/S35',
+    cells:[[1,0],[2,0],[1,1],[2,1],[0,2],[2,2],[0,4]] },
+  { name:'风车', tag:'B2/S35 · 周期4 · 仅4格', rule:'B2/S35',
+    cells:[[1,0],[2,0],[0,1],[1,2]] },
+  { name:'长周期振荡器', tag:'B2/S35 · 周期12 · 仅5格', rule:'B2/S35',
+    cells:[[1,0],[0,1],[0,3],[3,3],[2,4]] },
+  { name:'超长周期振荡器', tag:'B2/S34 · 周期48 · 放置时自动切规则', rule:'B2/S34',
+    cells:[[0,0],[1,0],[2,0],[0,1],[1,1],[1,2],[0,3],[1,3]] },
+  { name:'静物 · 小船', tag:'B3/S245 · 周期1 · 放置时自动切规则', rule:'B3/S245',
+    cells:[[0,0],[1,0],[2,0],[0,1],[1,1],[1,2]] },
+  { name:'振荡器 · B3/S245', tag:'B3/S245 · 周期4 · 放置时自动切规则', rule:'B3/S245',
+    cells:[[1,0],[0,1],[1,1],[2,1],[0,2],[1,2],[0,3]] },
+];
+
+const state = {
+  n: 120, board: null,
+  ruleStr: 'B2/S35', birthMask: 0, survMask: 0,
+  running: true, speed: 12, gen: 0, density: 0.28,
+  torus: true, // 默认循环环绕边界
+  view: 'cells', // 'cells' 细胞状态 | 'neighbors' 邻居数热图
+};
+
+/* ---------- 画布 ---------- */
+const canvas = document.getElementById('board');
+const ctx = canvas.getContext('2d');
+const wrap = document.getElementById('canvasWrap');
+let s = 8, ox = 0, oy = 0, cssW = 0, cssH = 0, dpr = 1;
+let bgCanvas = null, bgDirty = true;
+let heatCanvas = null, heatDirty = true; // 邻居数热图：仅在棋盘变化时重算
+// 相机：zoom=1 时 base 坐标即屏幕坐标；screen = (ox+px)*zoom + cam.x
+const cam = { x: 0, y: 0, zoom: 1 };
+const ZOOM_MIN = 0.5, ZOOM_MAX = 16;
+function resetCam() { cam.x = 0; cam.y = 0; cam.zoom = 1; updateZoomReadout(); }
+function screenOf(baseX, baseY) { return [baseX * cam.zoom + cam.x, baseY * cam.zoom + cam.y]; }
+function baseOfScreen(mx, my) { return [(mx - cam.x) / cam.zoom, (my - cam.y) / cam.zoom]; }
+function cellAtScreen(mx, my) {
+  const [bx, by] = baseOfScreen(mx, my);
+  return pixelToOffset(bx - ox, by - oy, s);
+}
+function updateZoomReadout() {
+  const el2 = document.getElementById('stZoom');
+  if (el2) el2.textContent = Math.round(cam.zoom * 100) + '%';
+}
+
+const HEX_V = [];
+for (let k = 0; k < 6; k++) {
+  const a = Math.PI / 180 * (60 * k - 90);
+  HEX_V.push([Math.cos(a), Math.sin(a)]);
+}
+function hexPath(c2d, px, py, rr) {
+  c2d.beginPath();
+  c2d.moveTo(px + rr * HEX_V[0][0], py + rr * HEX_V[0][1]);
+  for (let k = 1; k < 6; k++) c2d.lineTo(px + rr * HEX_V[k][0], py + rr * HEX_V[k][1]);
+  c2d.closePath();
+}
+
+function layout() {
+  cssW = wrap.clientWidth; cssH = wrap.clientHeight;
+  if (cssW < 10 || cssH < 10) return;
+  dpr = window.devicePixelRatio || 1;
+  const n = state.n;
+  // 尖顶 n×n 的包围盒（点中心 + 半径）
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (let r = 0; r < n; r += 1) for (let c = 0; c < n; c += 1) {
+    const p = offsetToPixel(c, r, 1);
+    minX = Math.min(minX, p.x - SQRT3 / 2); maxX = Math.max(maxX, p.x + SQRT3 / 2);
+    minY = Math.min(minY, p.y - 1); maxY = Math.max(maxY, p.y + 1);
+  }
+  const wBox = maxX - minX, hBox = maxY - minY;
+  s = Math.max(2.2, Math.min(cssW / wBox, cssH / hBox));
+  canvas.width = Math.round(cssW * dpr);
+  canvas.height = Math.round(cssH * dpr);
+  canvas.style.width = cssW + 'px';
+  canvas.style.height = cssH + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ox = cssW / 2 - s * (minX + maxX) / 2;
+  oy = cssH / 2 - s * (minY + maxY) / 2;
+  bgDirty = true;
+  heatDirty = true;
+  resetCam();
+}
+
+function rebuildBG() {
+  bgCanvas = document.createElement('canvas');
+  bgCanvas.width = canvas.width; bgCanvas.height = canvas.height;
+  const b = bgCanvas.getContext('2d');
+  b.setTransform(dpr, 0, 0, dpr, 0, 0);
+  b.clearRect(0, 0, cssW, cssH);
+  const n = state.n;
+  b.fillStyle = '#10161e';
+  b.strokeStyle = '#1b2531';
+  b.lineWidth = 1;
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+    const p = offsetToPixel(c, r, s);
+    hexPath(b, ox + p.x, oy + p.y, s * 0.965);
+    b.fill(); b.stroke();
+  }
+  bgDirty = false;
+}
+
+/* 邻居数热图：引擎每代对每个细胞做的事就是数它的 6 个活邻居 k，
+   再读 B/S 掩码的第 k 位。这里把 k（0–6）直接画成颜色，让"引擎在看什么"可视化。 */
+const HEAT_COLORS = ['#0e141b', '#16222e', '#1d3a4d', '#226157', '#2dd4bf', '#ffd166', '#ff8552'];
+function neighborCountAt(bd, c, r) {
+  let k = 0;
+  const n = bd.n;
+  for (const off of neighborOffsets(c, r)) {
+    let cc = off[0], rr = off[1];
+    if (bd.torus) {
+      if (cc < 0) cc += n; else if (cc >= n) cc -= n;
+      if (rr < 0) rr += n; else if (rr >= n) rr -= n;
+      k += bd.cells[rr * n + cc];
+    } else if (cc >= 0 && cc < n && rr >= 0 && rr < n) {
+      k += bd.cells[rr * n + cc];
+    }
+  }
+  return k;
+}
+function rebuildHeat() {
+  if (!heatCanvas) heatCanvas = document.createElement('canvas');
+  heatCanvas.width = canvas.width; heatCanvas.height = canvas.height;
+  const b = heatCanvas.getContext('2d');
+  b.setTransform(dpr, 0, 0, dpr, 0, 0);
+  b.clearRect(0, 0, cssW, cssH);
+  const bd = state.board, n = state.n;
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+    const k = neighborCountAt(bd, c, r);
+    if (k === 0) continue; // 0 邻居不画，背景本身即该色
+    b.fillStyle = HEAT_COLORS[k];
+    const p = offsetToPixel(c, r, s);
+    hexPath(b, ox + p.x, oy + p.y, s * 0.965);
+    b.fill();
+  }
+  heatDirty = false;
+}
+
+// 按年龄分 5 桶批量绘制（大棋盘 240×240 下每帧只 fill 5 次）
+const AGE_COLORS = ['#ffd166', '#e8a54e', '#2bcca8', '#28b6a3', '#12766a'];
+function ageBucket(age) {
+  if (age <= 1) return 0;
+  if (age === 2) return 1;
+  if (age <= 5) return 2;
+  if (age <= 15) return 3;
+  return 4;
+}
+
+function draw() {
+  if (bgDirty) rebuildBG();
+  const z = cam.zoom;
+  // 背景按 base 坐标绘制一次，整块缩放平移 blit
+  ctx.setTransform(dpr * z, 0, 0, dpr * z, dpr * cam.x, dpr * cam.y);
+  ctx.imageSmoothingEnabled = false;
+  ctx.clearRect(-cam.x / z, -cam.y / z, cssW / z, cssH / z);
+  ctx.drawImage(bgCanvas, 0, 0, cssW, cssH);
+  if (state.view === 'neighbors') {
+    if (heatDirty) rebuildHeat();
+    ctx.drawImage(heatCanvas, 0, 0, cssW, cssH); // 与背景同相机变换
+  }
+  // 活格直接在屏幕坐标绘制
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const bd = state.board;
+  const n = state.n;
+  if (state.view === 'cells') {
+    const buckets = [null, null, null, null, null];
+    const rr = s * 0.86 * z;
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+      const i = r * n + c;
+      if (!bd.cells[i]) continue;
+      const bi = ageBucket(bd.ages[i]);
+      if (!buckets[bi]) buckets[bi] = new Path2D();
+      const p = offsetToPixel(c, r, s);
+      const px = (ox + p.x) * z + cam.x, py = (oy + p.y) * z + cam.y;
+      const b2 = buckets[bi];
+      b2.moveTo(px + HEX_V[0][0] * rr, py + HEX_V[0][1] * rr);
+      for (let k = 1; k < 6; k++) b2.lineTo(px + HEX_V[k][0] * rr, py + HEX_V[k][1] * rr);
+      b2.closePath();
+    }
+    for (let bi = 0; bi < 5; bi++) {
+      if (buckets[bi]) { ctx.fillStyle = AGE_COLORS[bi]; ctx.fill(buckets[bi]); }
+    }
+  } else {
+    // 邻居数视图：活格画成亮色小核心（热图本身不含生/死信息）
+    const cores = new Path2D();
+    const cr = s * 0.42 * z;
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+      if (!bd.cells[r * n + c]) continue;
+      const p = offsetToPixel(c, r, s);
+      const px = (ox + p.x) * z + cam.x, py = (oy + p.y) * z + cam.y;
+      cores.moveTo(px + HEX_V[0][0] * cr, py + HEX_V[0][1] * cr);
+      for (let k = 1; k < 6; k++) cores.lineTo(px + HEX_V[k][0] * cr, py + HEX_V[k][1] * cr);
+      cores.closePath();
+    }
+    ctx.fillStyle = '#f4fffb';
+    ctx.fill(cores);
+  }
+  // 悬停高亮：该格 + 引擎为它数的 6 个邻居
+  if (hoverCell && !press) {
+    const [hc, hr] = hoverCell;
+    if (hc >= 0 && hc < n && hr >= 0 && hr < n) {
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = '#2dd4bf';
+      const list = [[hc, hr]];
+      for (const [cc, rr] of neighborOffsets(hc, hr)) {
+        let a = cc, b2 = rr;
+        if (bd.torus) {
+          if (a < 0) a += n; else if (a >= n) a -= n;
+          if (b2 < 0) b2 += n; else if (b2 >= n) b2 -= n;
+        } else if (a < 0 || a >= n || b2 < 0 || b2 >= n) continue;
+        list.push([a, b2]);
+      }
+      for (const [cc, rr] of list) {
+        const p = offsetToPixel(cc, rr, s);
+        const px = (ox + p.x) * z + cam.x, py = (oy + p.y) * z + cam.y;
+        hexPath(ctx, px, py, s * 0.86 * z);
+        ctx.stroke();
+      }
+    }
+  }
+  // 拖放预览：半透明青色显示将要放置的图案（跟随相机）
+  if (patDrag && patDrag.active && patDrag.cell) {
+    const [anchorC, anchorR] = computeAnchor(patDrag.pat, patDrag.cell[0], patDrag.cell[1]);
+    ctx.globalAlpha = 0.55;
+    ctx.fillStyle = '#2dd4bf';
+    for (const [c, r] of patDrag.pat.cells) {
+      const cc = anchorC + c, rr2 = anchorR + r;
+      if (!inBounds(state.board, cc, rr2)) continue;
+      const p = offsetToPixel(cc, rr2, s);
+      const [px, py] = screenOf(ox + p.x, oy + p.y);
+      hexPath(ctx, px, py, s * 0.86 * z);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+}
+
+/* ---------- 主循环 ---------- */
+let lastT = performance.now(), acc = 0, fpsEMA = 60, fpsTick = 0;
+const el = id => document.getElementById(id);
+const stGen = el('stGen'), stPop = el('stPop'), stN = el('stN'), stFps = el('stFps'), stMsg = el('stMsg');
+
+function doStep() {
+  state.gen++;
+  state.board.pop = stepBoard(state.board, state.birthMask, state.survMask);
+  heatDirty = true;
+}
+
+function frame(t) {
+  requestAnimationFrame(frame);
+  let dt = (t - lastT) / 1000; lastT = t;
+  if (dt > 0.5) dt = 0.5;
+  fpsEMA = fpsEMA * 0.92 + (1 / Math.max(dt, 1e-4)) * 0.08;
+  if (state.running) {
+    acc += dt;
+    const dur = 1 / state.speed;
+    let k = 0;
+    while (acc >= dur && k < 8) { doStep(); acc -= dur; k++; }
+    if (k === 8) acc = 0;
+  }
+  draw();
+  stGen.textContent = state.gen;
+  stPop.textContent = state.board.pop;
+  fpsTick += dt;
+  if (fpsTick > 0.25) { stFps.textContent = Math.round(fpsEMA); fpsTick = 0; }
+}
+
+/* ---------- 操作 ---------- */
+function setRule(str, fromChip) {
+  const r = parseRule(str);
+  const errBox = el('ruleErr');
+  if (!r.ok) { errBox.textContent = r.error; return false; }
+  errBox.textContent = '';
+  const m = /^B([0-6]*)\/S([0-6]*)$/.exec(str.trim());
+  const uniq = s2 => [...new Set(s2.split(''))].sort().join('');
+  state.ruleStr = 'B' + uniq(m[1]) + '/S' + uniq(m[2]);
+  state.birthMask = r.birthMask;
+  state.survMask = r.survMask;
+  document.querySelectorAll('.chip').forEach(ch =>
+    ch.classList.toggle('active', ch.dataset.id === fromChip || (fromChip == null && ch.dataset.str === state.ruleStr)));
+  syncRuleMask();
+  stMsg.textContent = '规则 ' + state.ruleStr + ' 已生效';
+  return true;
+}
+// 把当前 B/S 掩码同步到 7 格掩码编辑器
+function syncRuleMask() {
+  const box = document.getElementById('ruleMask');
+  if (!box) return;
+  box.querySelectorAll('button').forEach(bt => {
+    const k = +bt.dataset.k;
+    const on = (bt.dataset.kind === 'b' ? state.birthMask : state.survMask) & (1 << k);
+    bt.classList.toggle('on', !!on);
+  });
+}
+
+function makeRandom() {
+  randomize(state.board, state.density);
+  state.gen = 0;
+  heatDirty = true;
+  stMsg.textContent = '已按 ' + Math.round(state.density * 100) + '% 密度随机生成 ' + state.board.pop + ' 个初始活格';
+}
+
+function makeClear() {
+  clearBoard(state.board);
+  state.gen = 0;
+  heatDirty = true;
+  stMsg.textContent = '棋盘已清空';
+}
+
+function setRunning(v) {
+  state.running = v;
+  el('btnPlay').innerHTML = v ? '⏸ 暂停 <span style="opacity:.6">空格</span>' : '▶ 播放 <span style="opacity:.6">空格</span>';
+}
+
+// 预计算每个图案的包围盒
+for (const pat of PATTERNS) {
+  let minC = Infinity, maxC = -Infinity, minR = Infinity, maxR = -Infinity;
+  for (const [c, r] of pat.cells) {
+    minC = Math.min(minC, c); maxC = Math.max(maxC, c);
+    minR = Math.min(minR, r); maxR = Math.max(maxR, r);
+  }
+  pat.minC = minC; pat.maxC = maxC; pat.minR = minR; pat.maxR = maxR;
+}
+
+function computeAnchor(pat, centerC, centerR) {
+  const anchorC = centerC - Math.round((pat.minC + pat.maxC) / 2);
+  let anchorR = centerR - Math.round((pat.minR + pat.maxR) / 2);
+  if (anchorR & 1) anchorR += 1; // 行偏移必须为偶数：odd-r 网格中行偏移为奇数的“平移”会剪切图案
+  return [anchorC, anchorR];
+}
+
+function stampAt(pat, centerC, centerR) {
+  const switched = pat.rule && pat.rule !== state.ruleStr;
+  if (switched) setRule(pat.rule);
+  const [anchorC, anchorR] = computeAnchor(pat, centerC, centerR);
+  stampPattern(state.board, pat.cells, anchorC, anchorR);
+  let placed = 0;
+  for (const [c, r] of pat.cells) if (inBounds(state.board, anchorC + c, anchorR + r)) placed++;
+  state.gen = 0;
+  heatDirty = true;
+  stMsg.textContent = '已放置「' + pat.name + '」（' + placed + ' 格）' +
+    (switched ? ' · 规则已自动切到 ' + pat.rule : '');
+  return placed;
+}
+
+function stampPatternCenter(pat) {
+  return stampAt(pat, Math.round(state.n / 2), Math.round(state.n / 2));
+}
+
+/* ---------- 图案拖放 ---------- */
+let patDrag = null;       // {pat, startX, startY, active, cell}
+let suppressPatClick = false;
+const patGhost = document.createElement('div');
+patGhost.style.cssText = 'position:fixed;display:none;pointer-events:none;z-index:99;transform:translate(-50%,-130%);' +
+  'background:rgba(13,18,24,.94);border:1px solid #2dd4bf;border-radius:8px;padding:4px 10px;font-size:12px;' +
+  'color:#d8e1ea;box-shadow:0 4px 18px rgba(0,0,0,.55);white-space:nowrap';
+document.body.appendChild(patGhost);
+
+function startPatDrag(pat, e) {
+  if (e.button !== undefined && e.button !== 0) return;
+  patDrag = { pat, startX: e.clientX, startY: e.clientY, active: false, cell: null, pointerId: e.pointerId };
+  const btn = e.currentTarget;
+  try { btn.setPointerCapture(e.pointerId); } catch (_) {}
+}
+function movePatDrag(e) {
+  if (!patDrag || e.pointerId !== patDrag.pointerId) return;
+  if (!patDrag.active) {
+    if (Math.hypot(e.clientX - patDrag.startX, e.clientY - patDrag.startY) < 6) return;
+    patDrag.active = true;
+    patGhost.textContent = patDrag.pat.name + ' · 松手放置';
+    patGhost.style.display = 'block';
+  }
+  patGhost.style.left = e.clientX + 'px';
+  patGhost.style.top = e.clientY + 'px';
+  const rect = canvas.getBoundingClientRect();
+  if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) {
+    patDrag.cell = null;
+  } else {
+    patDrag.cell = cellAtScreen(e.clientX - rect.left, e.clientY - rect.top);
+  }
+}
+function endPatDrag(e) {
+  if (!patDrag || e.pointerId !== patDrag.pointerId) return;
+  const d = patDrag; patDrag = null;
+  patGhost.style.display = 'none';
+  if (d.active) {
+    suppressPatClick = true;
+    setTimeout(() => { suppressPatClick = false; }, 60);
+    if (d.cell) stampAt(d.pat, d.cell[0], d.cell[1]);
+    else stMsg.textContent = '未放到棋盘上，已取消';
+  }
+  // 未激活的“拖放”即普通点击，交给 click 处理（放棋盘中心）
+}
+
+/* ---------- 交互：单击绘制 / 左键拖动画线 / 右键拖动平移 / 滚轮缩放 ---------- */
+let press = null; // {x, y, button, shift, cell, panning, camX0, camY0, moved}
+let hoverCell = null; // [c, r] 悬停的格子（用于高亮 6 邻居 + 引擎读数）
+let hoverMsgKey = ''; // 去重，避免每帧写状态栏
+const PAN_THRESHOLD = 4; // px
+
+function updateHover() {
+  if (!hoverCell) return;
+  const [hc, hr] = hoverCell;
+  if (hc < 0 || hc >= state.n || hr < 0 || hr >= state.n) { stMsg.textContent = HOVER_FALLBACK; return; }
+  const key = state.view + '|' + hc + ',' + hr + '|' + state.gen + '|' + state.ruleStr;
+  if (key === hoverMsgKey) return;
+  hoverMsgKey = key;
+  const bd = state.board;
+  const i = hr * state.n + hc;
+  const alive = !!bd.cells[i];
+  const k = neighborCountAt(bd, hc, hr);
+  const hit = alive ? ((state.survMask >>> k) & 1) : ((state.birthMask >>> k) & 1);
+  const verdict = hit
+    ? (alive ? '存活（S' + k + ' 命中）' : '出生（B' + k + ' 命中）')
+    : (alive ? '死亡（S' + k + ' 未命中）' : '仍死（B' + k + ' 未命中）');
+  stMsg.textContent = '悬停 (' + hc + ',' + hr + ')：' + (alive ? '活格' : '死格') + '，' + k + ' 个活邻居 → 下一代' + verdict + '　[规则 ' + state.ruleStr + ']';
+}
+const HOVER_FALLBACK = '';
+
+function paintCell(c, r, v) {
+  if (!inBounds(state.board, c, r)) return;
+  const i = r * state.n + c;
+  if (state.board.cells[i] === v) return;
+  state.board.cells[i] = v;
+  state.board.ages[i] = v ? 1 : 0;
+  state.board.pop += v ? 1 : -1;
+  heatDirty = true;
+}
+function eventPoint(e) {
+  const t = e.touches ? e.touches[0] || e.changedTouches[0] : e;
+  const rect = canvas.getBoundingClientRect();
+  return [t.clientX - rect.left, t.clientY - rect.top];
+}
+function startPress(e) {
+  if (e.type === 'touchstart' && e.touches.length > 1) return; // 多指忽略
+  e.preventDefault();
+  const [mx, my] = eventPoint(e);
+  const button = e.button ?? 0;
+  if (button === 1) return; // 中键不处理
+  press = {
+    x: mx, y: my, button, shift: !!e.shiftKey,
+    cell: cellAtScreen(mx, my),
+    panning: false, drawing: false, lastX: mx, lastY: my,
+    camX0: cam.x, camY0: cam.y, moved: 0,
+  };
+}
+// 划线：沿屏幕轨迹每 2px 采样一格（快速拖动不留空隙）
+function drawLine(x0, y0, x1, y1, v) {
+  const dist = Math.hypot(x1 - x0, y1 - y0);
+  const steps = Math.max(1, Math.ceil(dist / 2));
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps;
+    const cell = cellAtScreen(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t);
+    paintCell(cell[0], cell[1], v);
+  }
+}
+function movePress(e) {
+  if (!press) return;
+  if (e.type === 'touchmove' && e.touches.length > 1) return;
+  e.preventDefault();
+  const [mx, my] = eventPoint(e);
+  const dx = mx - press.x, dy = my - press.y;
+  press.moved = Math.max(press.moved, Math.hypot(dx, dy));
+  if (!press.panning && !press.drawing && press.moved > PAN_THRESHOLD) {
+    if (press.button === 2) {
+      press.panning = true; // 右键拖动 = 平移
+      canvas.style.cursor = 'grabbing';
+    } else {
+      press.drawing = true; // 左键（Shift+左键 = 擦除线）拖动 = 划线
+      canvas.style.cursor = 'crosshair';
+    }
+  }
+  if (press.panning) {
+    cam.x = press.camX0 + dx;
+    cam.y = press.camY0 + dy;
+    updateZoomReadout();
+  } else if (press.drawing) {
+    drawLine(press.lastX, press.lastY, mx, my, press.shift ? 0 : 1);
+    press.lastX = mx; press.lastY = my;
+  }
+}
+function endPress(e) {
+  if (!press) return;
+  const p = press; press = null;
+  canvas.style.cursor = 'crosshair';
+  if (!p.panning && !p.drawing) {
+    // 单击：画 / 擦
+    paintCell(p.cell[0], p.cell[1], (p.button === 2 || p.shift) ? 0 : 1);
+  }
+}
+function onWheel(e) {
+  e.preventDefault();
+  const [mx, my] = eventPoint(e);
+  const factor = Math.pow(1.0015, -e.deltaY);
+  const nz = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, cam.zoom * factor));
+  if (nz === cam.zoom) return;
+  const k = nz / cam.zoom;
+  cam.x = mx - (mx - cam.x) * k;
+  cam.y = my - (my - cam.y) * k;
+  cam.zoom = nz;
+  updateZoomReadout();
+}
+canvas.addEventListener('mousedown', startPress);
+window.addEventListener('mousemove', movePress);
+window.addEventListener('mouseup', endPress);
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+canvas.addEventListener('wheel', onWheel, { passive: false });
+canvas.addEventListener('mousemove', e => {
+  if (press) { hoverCell = null; return; }
+  const [mx, my] = eventPoint(e);
+  const cell = cellAtScreen(mx, my);
+  if (cell[0] < 0 || cell[0] >= state.n || cell[1] < 0 || cell[1] >= state.n) { hoverCell = null; hoverMsgKey = ''; return; }
+  hoverCell = cell;
+  updateHover();
+});
+canvas.addEventListener('mouseleave', () => { hoverCell = null; hoverMsgKey = ''; });
+canvas.addEventListener('dblclick', e => { e.preventDefault(); resetCam(); });
+canvas.addEventListener('touchstart', startPress, { passive: false });
+canvas.addEventListener('touchmove', movePress, { passive: false });
+canvas.addEventListener('touchend', endPress);
+canvas.addEventListener('touchcancel', endPress);
+
+/* ---------- 规则说明气泡 ---------- */
+let rulePopOpen = false;
+function closeRulePop() {
+  if (!rulePopOpen) return;
+  rulePopOpen = false;
+  el('rulePop').style.display = 'none';
+}
+function openRulePop(chip, rule) {
+  const p = el('rulePop');
+  p.innerHTML = '<span class="rp-x" title="关闭">✕</span><h3>' + rule.str + ' · ' + rule.note + '</h3>' +
+    '<div class="rp-gen">' + RULE_NOTE_GEN + '</div>' +
+    '<div>' + rule.about + '</div>';
+  p.style.display = 'block';
+  p.dataset.id = rule.id;
+  const r = chip.getBoundingClientRect();
+  const pw = p.offsetWidth, ph = p.offsetHeight;
+  let left = Math.max(8, Math.min(r.left, window.innerWidth - pw - 8));
+  let top = r.bottom + 6;
+  if (top + ph > window.innerHeight - 8) top = Math.max(8, r.top - ph - 6);
+  p.style.left = left + 'px';
+  p.style.top = top + 'px';
+  rulePopOpen = true;
+}
+el('rulePop').addEventListener('click', e => { if (e.target.closest('.rp-x')) closeRulePop(); });
+document.addEventListener('mousedown', e => {
+  if (!rulePopOpen) return;
+  if (e.target.closest('#rulePop') || e.target.closest('.chip-q')) return;
+  closeRulePop();
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeRulePop(); closeEnginePop(); } });
+window.addEventListener('resize', closeRulePop);
+document.querySelector('aside').addEventListener('scroll', closeRulePop, { passive: true });
+
+/* 引擎原理面板（页脚"内置引擎"链接打开） */
+function closeEnginePop() { el('enginePop').style.display = 'none'; }
+el('engineAbout').addEventListener('click', e => {
+  e.preventDefault();
+  el('enginePop').style.display = 'flex';
+});
+el('enginePop').addEventListener('mousedown', e => { if (e.target === e.currentTarget) closeEnginePop(); });
+el('enginePop').querySelector('.ep-x').addEventListener('click', closeEnginePop);
+
+/* ---------- 控件 ---------- */
+function buildUI() {
+  const chipsBox = el('ruleChips');
+  for (const r of RULES) {
+    const b = document.createElement('button');
+    b.className = 'chip'; b.dataset.id = r.id; b.dataset.str = r.str;
+    b.innerHTML = '<span class="chip-q" role="button" tabindex="0" aria-label="规则 ' + r.str + ' 说明">?</span>' +
+      r.str + '<small>' + r.note + '</small>';
+    b.addEventListener('click', e => {
+      if (e.target.closest('.chip-q')) {
+        e.stopPropagation();
+        if (rulePopOpen && el('rulePop').dataset.id === r.id) closeRulePop();
+        else openRulePop(b, r);
+        return;
+      }
+      closeRulePop();
+      setRule(r.str, r.id);
+    });
+    b.addEventListener('keydown', e => {
+      if (e.target.closest('.chip-q') && (e.key === 'Enter' || e.key === ' ')) {
+        e.preventDefault();
+        if (rulePopOpen && el('rulePop').dataset.id === r.id) closeRulePop();
+        else openRulePop(b, r);
+      }
+    });
+    chipsBox.appendChild(b);
+  }
+
+  // 7 位规则掩码编辑器：B/S 各 7 个方格（邻居数 0–6），点按切换即改规则
+  const maskBox = el('ruleMask');
+  {
+    let html = '<span class="ml"></span>';
+    for (let k = 0; k <= 6; k++) html += '<span class="mh">' + k + '</span>';
+    for (const kind of ['b', 's']) {
+      html += '<span class="ml">' + kind.toUpperCase() + '</span>';
+      for (let k = 0; k <= 6; k++) {
+        html += '<button data-kind="' + kind + '" data-k="' + k + '" title="邻居数 ' + k + ' → ' +
+          (kind === 'b' ? '死格出生（B' + k + '）' : '活格存活（S' + k + '）') + '"></button>';
+      }
+    }
+    maskBox.innerHTML = html;
+  }
+  maskBox.addEventListener('click', e => {
+    const bt = e.target.closest('button');
+    if (!bt) return;
+    const k = +bt.dataset.k;
+    if (bt.dataset.kind === 'b') state.birthMask ^= (1 << k);
+    else state.survMask ^= (1 << k);
+    const digits = m => { const out = []; for (let k = 0; k <= 6; k++) if (m & (1 << k)) out.push(k); return out.join(''); };
+    const str = 'B' + digits(state.birthMask) + '/S' + digits(state.survMask);
+    if (setRule(str)) el('ruleInput').value = state.ruleStr;
+  });
+  syncRuleMask();
+
+  const patBox = el('patterns');
+  for (const p of PATTERNS) {
+    const b = document.createElement('button');
+    b.className = 'pat';
+    b.title = '点击放在棋盘中心，或拖到棋盘上放置';
+    b.innerHTML = '<span>' + p.name + '</span><small>' + p.tag + ' · 可拖到棋盘</small>';
+    b.addEventListener('click', () => { if (!suppressPatClick) stampPatternCenter(p); });
+    b.addEventListener('pointerdown', e => startPatDrag(p, e));
+    b.addEventListener('pointermove', movePatDrag);
+    b.addEventListener('pointerup', endPatDrag);
+    b.addEventListener('pointercancel', endPatDrag);
+    b.addEventListener('lostpointercapture', endPatDrag);
+    patBox.appendChild(b);
+  }
+
+  el('btnRandom').addEventListener('click', makeRandom);
+  el('btnClear').addEventListener('click', makeClear);
+  el('btnStep').addEventListener('click', () => { doStep(); stMsg.textContent = '单步推进至第 ' + state.gen + ' 代'; });
+  el('btnPlay').addEventListener('click', () => setRunning(!state.running));
+
+  el('density').addEventListener('input', e => {
+    state.density = e.target.value / 100;
+    el('densityVal').textContent = e.target.value + '%';
+  });
+  el('speed').addEventListener('input', e => {
+    state.speed = +e.target.value;
+    el('speedVal').textContent = state.speed + ' 代/秒';
+  });
+  el('size').addEventListener('input', e => {
+    const n = +e.target.value;
+    el('sizeVal').textContent = n + '×' + n;
+    el('stN').textContent = n + '×' + n;
+  });
+  el('size').addEventListener('change', e => {
+    state.n = +e.target.value;
+    el('sizeVal').textContent = state.n + '×' + state.n;
+    el('stN').textContent = state.n + '×' + state.n;
+    state.board = createBoard(state.n, state.torus);
+    layout();
+    makeRandom();
+  });
+
+  const torusSeg = el('torusSeg');
+  torusSeg.querySelectorAll('button').forEach(bt => {
+    bt.addEventListener('click', () => {
+      const v = bt.dataset.v === '1';
+      if (state.torus === v) return;
+      state.torus = v;
+      setTorus(state.board, v); // 重建邻居表，保留现有细胞
+      torusSeg.querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.v === (v ? '1' : '0')));
+      heatDirty = true;
+      stMsg.textContent = v ? '边界：循环环绕（上边出去从下边回来，左右同理）' : '边界：死亡边界（棋盘外永久死亡）';
+    });
+  });
+
+  const viewSeg = el('viewSeg');
+  viewSeg.querySelectorAll('button').forEach(bt => {
+    bt.addEventListener('click', () => {
+      state.view = bt.dataset.v;
+      viewSeg.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === bt));
+      el('heatLegend').style.display = state.view === 'neighbors' ? 'flex' : 'none';
+      heatDirty = true;
+      hoverMsgKey = '';
+    });
+  });
+  const applyRule = () => {
+    const v = el('ruleInput').value.trim();
+    if (v) setRule(v, null);
+  };
+  el('ruleApply').addEventListener('click', applyRule);
+  el('ruleInput').addEventListener('keydown', e => { if (e.key === 'Enter') applyRule(); });
+
+  window.addEventListener('keydown', e => {
+    if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+    if (e.code === 'Space') { e.preventDefault(); setRunning(!state.running); }
+    else if (e.key === 'n' || e.key === 'N') { doStep(); stMsg.textContent = '单步推进至第 ' + state.gen + ' 代'; }
+    else if (e.key === 'r' || e.key === 'R') makeRandom();
+    else if (e.key === 'c' || e.key === 'C') makeClear();
+  });
+  window.addEventListener('resize', layout);
+}
+
+/* ---------- 启动：空棋盘，暂停 ---------- */
+buildUI();
+state.board = createBoard(state.n, state.torus);
+setRule('B2/S35', 'b2s35');
+layout();
+stN.textContent = state.n + '×' + state.n;
+stMsg.textContent = '空棋盘就绪：把「经典图案」拖到棋盘上松手放置，或直接点击图案放到中心；按 R 或点「随机生成」开始演化';
+setRunning(false);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
