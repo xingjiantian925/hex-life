@@ -466,6 +466,12 @@ const RULES = [
     about:'方形格上最著名的康威规则（3 邻居出生、2 或 3 邻居存活）原样搬到六边形格：死细胞恰好有 3 个活邻居时出生，活细胞有 2 或 3 个活邻居时存活。注意移植后行为与方形格大不相同——方形格的经典滑翔机在六边形格上不存在（10 种摆法均已在引擎中验证 5 代内灭绝），随机汤通常几十代内衰减为静物，适合做对比实验。' },
   { id:'b3s245', str:'B3/S245', note:'Bays 2005 第二规则',
     about:'Bays 2005 的第二条规则：死细胞恰好有 3 个活邻居时出生，活细胞有 2、4 或 5 个活邻居时存活。在六边形格上行为偏安静：随机汤很快只剩少量静物残骸（约 15–34 格）。15 万候选形状的系统搜索未发现滑翔机；图案库收录了已验证的静物（小船）与周期 4 振荡器。论文图 2 声称的周期 7 滑翔机无法复现（图中 8 个状态簇全部 7 代内灭绝），故本页未收录。' },
+  { id:'b1s2', str:'B1/S2', note:'雪花',
+    about:'死细胞只要 1 个活邻居就出生，活细胞需要 2 个邻居才存活。出生门槛极低，单个种子会在空棋盘上持续向外分枝，形成层层展开的雪花/珊瑚状轮廓（实测 60 代从 1 格长到约 3000 格）。建议清空棋盘后只点一个活格观察。' },
+  { id:'b1s23', str:'B1/S23', note:'小分型',
+    about:'死细胞 1 邻出生，活细胞 2 或 3 邻存活。比「雪花」更容易爆发：随机棋盘会迅速铺开，局部不断出现小尺度自相似的团簇（实测 60 代从约 7300 格涨到 13000 格）。适合用高密度开局观察分形式扩散。' },
+  { id:'b1s56', str:'B1/S56', note:'烟花',
+    about:'死细胞 1 邻出生，活细胞需要 5 或 6 邻才存活。存活条件苛刻，图案一边快速熄灭一边零星爆出新格：单点种子会形成 36 格 ↔ 384 格交替的周期结构，随机汤则缓慢稀疏并持续闪光，像烟花炸开后的余烬。' },
 ];
 const RULE_NOTE_GEN = 'B/S 记号：六边形格上每个细胞恰好有 6 个邻居。B（Birth 出生）：死细胞的邻居活格数等于该数字时复活；S（Survival 存活）：活细胞的邻居活格数等于该数字时继续存活。例如 B3/S245 = 死细胞 3 邻居出生，活细胞 2/4/5 邻居存活。';
 // 全部图案均经引擎逐代验证（周期 = 形状重现代数；放置时自动切换到对应规则）
@@ -555,7 +561,10 @@ function layout() {
     minY = Math.min(minY, p.y - 1); maxY = Math.max(maxY, p.y + 1);
   }
   const wBox = maxX - minX, hBox = maxY - minY;
-  s = Math.max(2.2, Math.min(cssW / wBox, cssH / hBox));
+  // 整个棋盘必须完整落入视口：基础缩放由窗口自适应决定（不再设 2.2 下限，
+  // 否则大棋盘（如 240×240）会被强制放大而溢出画布，只剩中间一块）。
+  // 格子太小想看清？用相机放大（最高 16×）。
+  s = Math.max(0.1, Math.min(cssW / wBox, cssH / hBox));
   canvas.width = Math.round(cssW * dpr);
   canvas.height = Math.round(cssH * dpr);
   canvas.style.width = cssW + 'px';
@@ -644,42 +653,101 @@ function draw() {
     if (heatDirty) rebuildHeat();
     ctx.drawImage(heatCanvas, 0, 0, cssW, cssH); // 与背景同相机变换
   }
-  // 活格直接在屏幕坐标绘制
+  // 活格直接在屏幕坐标绘制。两条性能优化（240×240 = 5.76 万格）：
+  // ① 视口裁剪：只处理屏幕可见的 c/r 范围（平移/放大时不再遍历全盘）
+  // ② 小格点画：屏幕半径 < 2.5px 时六边形已不可分辨，改画方点（fillRect 比
+  //    6 边形 Path2D 快一个数量级），放大到可分辨时自动切回清晰六边形
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const bd = state.board;
   const n = state.n;
-  if (state.view === 'cells') {
-    const buckets = [null, null, null, null, null];
-    const rr = s * 0.86 * z;
-    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
-      const i = r * n + c;
-      if (!bd.cells[i]) continue;
-      const bi = ageBucket(bd.ages[i]);
-      if (!buckets[bi]) buckets[bi] = new Path2D();
-      const p = offsetToPixel(c, r, s);
-      const px = (ox + p.x) * z + cam.x, py = (oy + p.y) * z + cam.y;
-      const b2 = buckets[bi];
-      b2.moveTo(px + HEX_V[0][0] * rr, py + HEX_V[0][1] * rr);
-      for (let k = 1; k < 6; k++) b2.lineTo(px + HEX_V[k][0] * rr, py + HEX_V[k][1] * rr);
-      b2.closePath();
+  const bxA = (0 - cam.x) / z - ox, bxB = (cssW - cam.x) / z - ox;
+  const byA = (0 - cam.y) / z - oy, byB = (cssH - cam.y) / z - oy;
+  const cMin = Math.max(0, Math.floor(bxA / (SQRT3 * s) - 1.5));
+  const cMax = Math.min(n - 1, Math.ceil(bxB / (SQRT3 * s) + 1.5));
+  const rMin = Math.max(0, Math.floor(byA / (1.5 * s) - 1.5));
+  const rMax = Math.min(n - 1, Math.ceil(byB / (1.5 * s) + 1.5));
+  const xStep = SQRT3 * s * z, xBase = ox * z + cam.x;
+  if (cMin <= cMax && rMin <= rMax) {
+    if (state.view === 'cells') {
+      const rr = s * 0.86 * z;
+      if (rr < 2.5) {
+        // —— 小格点画模式 ——
+        const dots = [[], [], [], [], []];
+        for (let r = rMin; r <= rMax; r++) {
+          const y = (oy + 1.5 * s * r) * z + cam.y;
+          const x0 = xBase + (r & 1) * 0.5 * xStep;
+          const row = r * n;
+          for (let c = cMin; c <= cMax; c++) {
+            const i = row + c;
+            if (!bd.cells[i]) continue;
+            dots[ageBucket(bd.ages[i])].push(x0 + c * xStep, y);
+          }
+        }
+        const d = rr * 1.6, h = d / 2;
+        for (let bi = 0; bi < 5; bi++) {
+          const arr = dots[bi];
+          if (!arr.length) continue;
+          ctx.fillStyle = AGE_COLORS[bi];
+          for (let k = 0; k < arr.length; k += 2) ctx.fillRect(arr[k] - h, arr[k + 1] - h, d, d);
+        }
+      } else {
+        // —— 清晰六边形模式（按年龄分桶，每桶一次 fill）——
+        const buckets = [null, null, null, null, null];
+        for (let r = rMin; r <= rMax; r++) {
+          const y = (oy + 1.5 * s * r) * z + cam.y;
+          const x0 = xBase + (r & 1) * 0.5 * xStep;
+          const row = r * n;
+          for (let c = cMin; c <= cMax; c++) {
+            const i = row + c;
+            if (!bd.cells[i]) continue;
+            const bi = ageBucket(bd.ages[i]);
+            if (!buckets[bi]) buckets[bi] = new Path2D();
+            const px = x0 + c * xStep;
+            const b2 = buckets[bi];
+            b2.moveTo(px + HEX_V[0][0] * rr, y + HEX_V[0][1] * rr);
+            for (let k = 1; k < 6; k++) b2.lineTo(px + HEX_V[k][0] * rr, y + HEX_V[k][1] * rr);
+            b2.closePath();
+          }
+        }
+        for (let bi = 0; bi < 5; bi++) {
+          if (buckets[bi]) { ctx.fillStyle = AGE_COLORS[bi]; ctx.fill(buckets[bi]); }
+        }
+      }
+    } else {
+      // 邻居数视图：活格画成亮色小核心（热图本身不含生/死信息）
+      const cr = s * 0.42 * z;
+      if (cr < 1.5) {
+        const cores = [];
+        for (let r = rMin; r <= rMax; r++) {
+          const y = (oy + 1.5 * s * r) * z + cam.y;
+          const x0 = xBase + (r & 1) * 0.5 * xStep;
+          const row = r * n;
+          for (let c = cMin; c <= cMax; c++) {
+            if (!bd.cells[row + c]) continue;
+            cores.push(x0 + c * xStep, y);
+          }
+        }
+        const d = cr * 2.2, h = d / 2;
+        ctx.fillStyle = '#f4fffb';
+        for (let k = 0; k < cores.length; k += 2) ctx.fillRect(cores[k] - h, cores[k + 1] - h, d, d);
+      } else {
+        const cores = new Path2D();
+        for (let r = rMin; r <= rMax; r++) {
+          const y = (oy + 1.5 * s * r) * z + cam.y;
+          const x0 = xBase + (r & 1) * 0.5 * xStep;
+          const row = r * n;
+          for (let c = cMin; c <= cMax; c++) {
+            if (!bd.cells[row + c]) continue;
+            const px = x0 + c * xStep;
+            cores.moveTo(px + HEX_V[0][0] * cr, y + HEX_V[0][1] * cr);
+            for (let k = 1; k < 6; k++) cores.lineTo(px + HEX_V[k][0] * cr, y + HEX_V[k][1] * cr);
+            cores.closePath();
+          }
+        }
+        ctx.fillStyle = '#f4fffb';
+        ctx.fill(cores);
+      }
     }
-    for (let bi = 0; bi < 5; bi++) {
-      if (buckets[bi]) { ctx.fillStyle = AGE_COLORS[bi]; ctx.fill(buckets[bi]); }
-    }
-  } else {
-    // 邻居数视图：活格画成亮色小核心（热图本身不含生/死信息）
-    const cores = new Path2D();
-    const cr = s * 0.42 * z;
-    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
-      if (!bd.cells[r * n + c]) continue;
-      const p = offsetToPixel(c, r, s);
-      const px = (ox + p.x) * z + cam.x, py = (oy + p.y) * z + cam.y;
-      cores.moveTo(px + HEX_V[0][0] * cr, py + HEX_V[0][1] * cr);
-      for (let k = 1; k < 6; k++) cores.lineTo(px + HEX_V[k][0] * cr, py + HEX_V[k][1] * cr);
-      cores.closePath();
-    }
-    ctx.fillStyle = '#f4fffb';
-    ctx.fill(cores);
   }
   // 悬停高亮：该格 + 引擎为它数的 6 个邻居
   if (hoverCell && !press) {

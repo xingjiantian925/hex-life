@@ -172,6 +172,31 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   })()`);
   ok('复位后单击画中 (60,60)', await ev(`state.board.cells[60 * state.n + 60]`) === 1);
 
+  // --- 10. 大棋盘 240×240 完整落入视口（回归：s 下限钳制曾把大棋盘挤出去）---
+  await ev(`(() => {
+    const sl = document.getElementById('size');
+    sl.value = 240;
+    sl.dispatchEvent(new Event('change'));
+    return state.n;
+  })()`);
+  ok('棋盘切到 240×240', await ev(`state.n`) === 240);
+  const fit = await ev(`(() => {
+    const corners = [[0, 0], [239, 0], [0, 239], [239, 239]];
+    return corners.every(([c, r]) => {
+      const p = offsetToPixel(c, r, s);
+      const [sx, sy] = screenOf(ox + p.x, oy + p.y);
+      return sx >= -2 && sx <= cssW + 2 && sy >= -2 && sy <= cssH + 2;
+    });
+  })()`);
+  ok('240×240 四角格中心均在视口内（整板完整）', fit === true);
+  await ev(`(() => {
+    const sl = document.getElementById('size');
+    sl.value = 120;
+    sl.dispatchEvent(new Event('change'));
+    return state.n;
+  })()`);
+  ok('恢复 120×120', await ev(`state.n`) === 120);
+
   console.log(`\n${pass} 通过, ${fail} 失败`);
   ws.close();
   process.exit(fail ? 1 : 0);
